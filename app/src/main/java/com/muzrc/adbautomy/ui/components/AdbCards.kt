@@ -475,7 +475,7 @@ fun AutomationControlCard(
 
         ToggleSettingRow(
             title = "Auto-Start Shizuku",
-            subtitle = "Hantar isyarat broadcast START ke Shizuku selepas Wireless ADB aktif. Dilangkau semasa Mod Jeda DevGuard.",
+            subtitle = "Hantar isyarat broadcast START ke Shizuku (sokong Wi-Fi ADB & Mod TCP/Offline tanpa Wi-Fi). Dilangkau semasa Mod Jeda DevGuard.",
             checked = state.autoStartShizuku,
             onCheckedChange = onAutoStartShizukuChanged
         )

@@ -230,7 +230,8 @@ object AdbHelper {
         context: Context,
         prefs: PrefsManager,
         triggerLabel: String = "",
-        force: Boolean = false
+        force: Boolean = false,
+        bypassCooldown: Boolean = false
     ): ShizukuTriggerResult {
         if (!force) {
             if (!prefs.autoStartShizuku) {
@@ -239,15 +240,11 @@ object AdbHelper {
             if (prefs.isPausedNow()) {
                 return ShizukuTriggerResult.SKIPPED_PAUSED
             }
-            if (!isWifiConnected(context)) {
-                return ShizukuTriggerResult.SKIPPED_NO_WIFI
-            }
-            if (!isAdbWifiEnabled(context)) {
-                return ShizukuTriggerResult.SKIPPED_ADB_OFF
-            }
-            val elapsed = System.currentTimeMillis() - prefs.lastShizukuTriggerMs
-            if (elapsed in 0L until AppConstants.SHIZUKU_AUTO_START_COOLDOWN_MS) {
-                return ShizukuTriggerResult.SKIPPED_COOLDOWN
+            if (!bypassCooldown) {
+                val elapsed = System.currentTimeMillis() - prefs.lastShizukuTriggerMs
+                if (elapsed in 0L until AppConstants.SHIZUKU_AUTO_START_COOLDOWN_MS) {
+                    return ShizukuTriggerResult.SKIPPED_COOLDOWN
+                }
             }
         }
 
@@ -277,7 +274,13 @@ object AdbHelper {
             }
             context.sendBroadcast(intent)
             prefs.lastShizukuTriggerMs = System.currentTimeMillis()
-            val suffix = if (triggerLabel.isNotBlank()) " ($triggerLabel)" else ""
+            val wifiAndAdbReady = isWifiConnected(context) && isAdbWifiEnabled(context)
+            val modeTag = if (wifiAndAdbReady) "Wi-Fi ADB" else "Mod TCP/Offline"
+            val suffix = if (triggerLabel.isNotBlank()) {
+                " ($triggerLabel • $modeTag)"
+            } else {
+                " ($modeTag)"
+            }
             prefs.appendLog(
                 LogLevel.SUCCESS,
                 "Isyarat START dihantar ke Shizuku$suffix."

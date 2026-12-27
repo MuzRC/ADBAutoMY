@@ -54,11 +54,12 @@ class AppMonitorService : Service() {
 
     private var networkCallbackRegistered = false
     private var adbObserverRegistered = false
+    private var pendingShizukuRunnable: Runnable? = null
 
     private val pauseExpiryRunnable = Runnable {
         prefs.clearPause()
         prefs.appendLog(LogLevel.DEVGUARD, "Tempoh jeda tamat — menyambung pemantauan automatik.")
-        evaluateNow("Tamat Jeda")
+        evaluateNow("Tamat Jeda", bypassShizukuCooldown = true)
     }
 
     private val wifiCallback = object : ConnectivityManager.NetworkCallback() {
@@ -116,6 +117,7 @@ class AppMonitorService : Service() {
 
         when (intent?.action) {
             ACTION_STOP_MONITOR -> {
+                cancelPendingShizukuTrigger()
                 prefs.appendLog(LogLevel.INFO, "Servis pemantauan dihentikan oleh pengguna.")
                 stopSelf()
                 return START_NOT_STICKY
@@ -140,6 +142,8 @@ class AppMonitorService : Service() {
                     ?: "Mod Jeda Bank"
                 val disableAdb = intent.getBooleanExtra(AppConstants.EXTRA_DISABLE_ADB_NOW, false)
 
+                cancelPendingShizukuTrigger()
+                prefs.lastShizukuTriggerMs = 0L
                 prefs.setPauseMinutes(minutes, reason)
                 if (disableAdb) {
                     AdbHelper.setAdbWifiEnabled(
@@ -156,7 +160,7 @@ class AppMonitorService : Service() {
             ACTION_RESUME_MONITOR -> {
                 mainHandler.removeCallbacks(pauseExpiryRunnable)
                 prefs.clearPause()
-                evaluateNow("Sambung Semula")
+                evaluateNow("Sambung Semula", bypassShizukuCooldown = true)
             }
 
             ACTION_EVALUATE_NOW, ACTION_START_MONITOR, null -> {
@@ -169,6 +173,7 @@ class AppMonitorService : Service() {
     }
 
     override fun onDestroy() {
+        cancelPendingShizukuTrigger()
         mainHandler.removeCallbacksAndMessages(null)
         portFinder.stopScan(notifyFinished = false)
         unregisterWifiCallback()
@@ -183,7 +188,10 @@ class AppMonitorService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun evaluateNow(triggerLabel: String) {
+    private fun evaluateNow(
+        triggerLabel: String,
+        bypassShizukuCooldown: Boolean = false
+    ) {
         val result = AdbHelper.evaluateAutoEnable(
             context = applicationContext,
             prefs = prefs,
@@ -191,29 +199,57 @@ class AppMonitorService : Service() {
         )
         refreshStateAndNotification(clearEndpoint = false)
 
+        if (result == AdbToggleResult.SKIPPED_PAUSED || prefs.isPausedNow()) {
+            cancelPendingShizukuTrigger()
+            return
+        }
+
         if (result == AdbToggleResult.ENABLED_NOW || result == AdbToggleResult.ALREADY_ENABLED) {
             // Tunggu sekejap selepas suis hidup supaya perkhidmatan mDNS sempat didaftarkan
             val delay = if (result == AdbToggleResult.ENABLED_NOW) 1_200L else 200L
+            val bypass = bypassShizukuCooldown || (result == AdbToggleResult.ENABLED_NOW)
             mainHandler.postDelayed({
+                if (prefs.isPausedNow()) return@postDelayed
                 if (AdbHelper.isAdbWifiEnabled(applicationContext) &&
                     AdbHelper.isWifiConnected(applicationContext)
                 ) {
                     triggerPortScan()
-                    scheduleShizukuTrigger(triggerLabel)
                 }
+                scheduleShizukuTrigger(triggerLabel, bypassCooldown = bypass)
             }, delay)
+        } else {
+            // Tiada Wi-Fi atau Wireless ADB tidak diaktifkan: tetap cuba hantar START
+            // supaya Shizuku boleh hidup semula melalui Mod TCP (port 5555)
+            scheduleShizukuTrigger(triggerLabel, bypassCooldown = bypassShizukuCooldown)
         }
     }
 
-    private fun scheduleShizukuTrigger(triggerLabel: String) {
-        mainHandler.postDelayed({
+    private fun scheduleShizukuTrigger(
+        triggerLabel: String,
+        bypassCooldown: Boolean = false
+    ) {
+        if (!prefs.autoStartShizuku || prefs.isPausedNow()) {
+            cancelPendingShizukuTrigger()
+            return
+        }
+        cancelPendingShizukuTrigger()
+        val task = Runnable {
+            pendingShizukuRunnable = null
             AdbHelper.sendShizukuStartBroadcast(
                 context = applicationContext,
                 prefs = prefs,
                 triggerLabel = triggerLabel,
-                force = false
+                force = false,
+                bypassCooldown = bypassCooldown
             )
-        }, AppConstants.SHIZUKU_TRIGGER_DELAY_MS)
+        }
+        pendingShizukuRunnable = task
+        mainHandler.postDelayed(task, AppConstants.SHIZUKU_TRIGGER_DELAY_MS)
+    }
+
+    private fun cancelPendingShizukuTrigger() {
+        pendingShizukuRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingShizukuRunnable = null
     }
 
     private fun triggerPortScan() {
@@ -359,6 +395,7 @@ class AppMonitorService : Service() {
             current.isAdbWifiEnabled && current.localIpv4.isNotBlank() ->
                 "IP Wi-Fi: ${current.localIpv4} (ketuk untuk imbas port)"
             current.isWifiConnected -> "Wi-Fi bersambung • sedia auto-aktifkan ADB"
+            prefs.autoStartShizuku -> "Tiada Wi-Fi • Auto-Start Shizuku (Mod TCP) sedia."
             else -> "Tiada sambungan Wi-Fi buat masa ini."
         }
 

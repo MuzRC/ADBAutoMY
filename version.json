@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.0.4",
-  "versionCode": 4,
-  "releaseNotes": "- Aplikasi",
-  "downloadUrl": "https://github.com/MuzRC/ADBAutoMY/releases/download/v1.0.4/ADBAutoMY-v1.0.4-signed.apk"
+  "latestVersion": "1.0.6",
+  "versionCode": 6,
+  "releaseNotes": "- Kebolehan untuk memulakan aplikasi Shizuku secara automatik tanpa memerlukan sambungan Wi-Fi, menggunakan mod rangkaian khas bersama perlindungan tambahan yang lebih selamat.",
+  "downloadUrl": "https://github.com/MuzRC/ADBAutoMY/releases/download/v1.0.6/ADBAutoMY-v1.0.6-signed.apk"
 }

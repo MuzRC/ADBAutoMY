@@ -33,7 +33,7 @@ Tema UI       : Dwi-Tema (Cyber Sapphire Gelap Lalai & Soft Day Cerah)
   * AdbPortFinder.kt: Imbasan mDNS ringan melalui NsdManager (_adb-tls-connect._tcp.) dengan tamat masa automatik 12 saat, sokongan penuh API 34+ (registerServiceInfoCallback) serta baris gilir resolve selamat untuk Android 11-13, dan penapisan IPv4 tempatan.
   * AppMonitorService.kt: Foreground Service ringan (specialUse) dengan ConnectivityManager.NetworkCallback, ContentObserver pada adb_wifi_enabled, aliran keadaan langsung StateFlow<MonitorState>, pemasa tamat jeda automatik, serta notifikasi senyap.
   * BootReceiver.kt: Auto-mula servis selepas BOOT_COMPLETED dan MY_PACKAGE_REPLACED jika autoStartOnBoot aktif.
-- Integrasi Auto-Start Shizuku (SIAP FASA 5 & KEMASKINI FASA 5.1):
+- Integrasi Auto-Start Shizuku (SIAP FASA 5 & DISAHKAN FASA 5.1):
   * Broadcast Intent senyap: Action moe.shizuku.privileged.api.START, Package moe.shizuku.privileged.api, Extra auth=<token>.
   * Keterlihatan pakej moe.shizuku.privileged.api didaftarkan dalam <queries> AndroidManifest.xml (Android 11+).
   * Menyokong Mod Wi-Fi ADB dan Mod TCP/Offline (port 5555 Shizuku): tetap menghantar isyarat START walaupun tiada sambungan Wi-Fi atau Wireless Debugging tidak aktif.
@@ -44,7 +44,7 @@ Tema UI       : Dwi-Tema (Cyber Sapphire Gelap Lalai & Soft Day Cerah)
 - Antara Muka Skrin Utama Dwi-Tema & Responsif Tablet (SIAP FASA 3, FASA 4, FASA 5 & FASA 5.1):
   * AdbAutoTheme.kt: Dwi-Tema Cyber Sapphire (Gelap Lalai) dan Soft Day (Cerah) dengan edge-to-edge Android 15.
   * MainScreen.kt: Susun atur responsif 1 kolum (telefon) dan 2 kolum papan pemuka (tablet landskap >=720dp).
-  * AdbCards.kt & UpdaterCard.kt: TopHeaderBar, HeroConnectionCard, AutomationControlCard (kini merangkumi suis Auto-Start Shizuku Wi-Fi/TCP Offline, ruang input Token Auth Shizuku, butang Tampal, Simpan & Uji Hantar Start), DevGuardCoopCard, UpdaterCard, PermissionHealthCard, dan ActivityLogCard.
+  * AdbCards.kt & UpdaterCard.kt: TopHeaderBar, HeroConnectionCard, AutomationControlCard (merangkumi suis Auto-Start Shizuku Wi-Fi/TCP Offline, ruang input Token Auth Shizuku, butang Tampal, Simpan & Uji Hantar Start), DevGuardCoopCard, UpdaterCard, PermissionHealthCard, dan ActivityLogCard.
 - Protokol Kerjasama DevGuard (com.muzrc.devguard - DISAHKAN SELARAS DENGAN DEVGUARD V2.4.1):
   * DevGuardReceiver.kt menerima:
     - com.muzrc.adbautomy.ACTION_PAUSE (extra: pause_minutes [lalai 15 / dihantar 30 oleh DevGuard], pause_reason, disable_adb_now [boolean])
@@ -126,25 +126,22 @@ ADBAutoMY/
 - FASA 4 (DIJANA & PUSH): Sistem In-App Updater manual (muat turun screen-off & auto-install bebas freeze) dan workflow CI/CD .github/workflows/build-apk.yml.
 - FASA 5 (DIJANA & PUSH): Integrasi penuh Auto-Start Shizuku melalui Broadcast Intent senyap (moe.shizuku.privileged.api.START + extra auth), penghormatan status jeda DevGuard, cooldown 60 saat, suis Auto-Start Shizuku + ruang input/tampal/simpan Token Auth + butang Uji Hantar Start dalam AutomationControlCard.
 - SEMAKAN KERJASAMA DEVGUARD (DISAHKAN): Semakan fail DevGuard (AndroidManifest.xml, AdbHelper.kt, SafeLaunchActivity.kt, BankSessionMonitorService.kt) mengesahkan protokol ACTION_PAUSE dan ACTION_RESUME sepadan 100% tanpa perlu ubah suai pada DevGuard.
-- FASA 5.1 (DIJANA DALAM ZIP): Pembaikan & sokongan Auto-Start Shizuku tanpa Wi-Fi (Mod TCP 5555) dan walaupun Wireless Debugging mati; pembatalan pencetus tertunda & set semula cooldown apabila masuk Mod Jeda DevGuard; pintasan cooldown automatik apabila ACTION_RESUME / Tamat Jeda / Wireless ADB baru hidup; label log aktiviti membezakan "Wi-Fi ADB" dan "Mod TCP/Offline"; kemas kini teks penerangan dalam AdbCards.kt, notifikasi AppMonitorService.kt, dan handoff.txt.
+- FASA 5.1 (SELESAI & DISAHKAN BERJAYA - 28 Disember 2026): Pembaikan & sokongan Auto-Start Shizuku tanpa Wi-Fi (Mod TCP 5555) dan walaupun Wireless Debugging mati; pembatalan pencetus tertunda & set semula cooldown apabila masuk Mod Jeda DevGuard; pintasan cooldown automatik apabila ACTION_RESUME / Tamat Jeda / Wireless ADB baru hidup; label log aktiviti membezakan "Wi-Fi ADB" dan "Mod TCP/Offline"; kemas kini teks penerangan dalam AdbCards.kt & notifikasi AppMonitorService.kt. Binaan dan ujian disahkan berjaya oleh pengguna.
 
 [SEDANG DILAKSANAKAN]
-- Ekstrak ADBAutoMY_Fasa5_1_OfflineShizuku.zip ke dalam ~/ADBAutoMY, push ke GitHub (branch main), sahkan binaan GitHub Actions hijau, dan kemas kini aplikasi melalui In-App Updater atau APK baharu.
+- Kemas kini fail handoff.txt (status Fasa 5.1 selesai) ke repositori GitHub (branch main).
 
 [DALAM PERANCANGAN]
-- Ujian lapangan tanpa Wi-Fi (data 4G + TCP mode 5555 Shizuku ON, Watchdog OFF): sahkan Shizuku stop -> buka app bank guna Safe Shortcut DevGuard -> tutup app bank -> DevGuard hantar ACTION_RESUME -> ADBAutoMY hantar isyarat START (Mod TCP/Offline) ke Shizuku.
-- Ujian lapangan selepas reboot peranti dengan Wi-Fi (sahkan Wireless Debugging auto-on -> isyarat START dihantar ke Shizuku -> tiada gangguan semasa Mod Jeda Bank DevGuard).
+- Ujian lapangan lanjutan selepas reboot peranti dengan Wi-Fi (sahkan Wireless Debugging auto-on -> isyarat START dihantar ke Shizuku -> tiada gangguan semasa Mod Jeda Bank DevGuard).
+- Pemantauan kestabilan jangka panjang gandingan DevGuard + ADBAutoMY + Shizuku (Mod TCP 5555) dalam penggunaan harian.
 
 ------------------------------------------------------------
-4. REKOD PERUBAHAN STRUKTUR FAIL (FASA 5.1 - SHIZUKU OFFLINE / MOD TCP)
+4. REKOD PERUBAHAN STRUKTUR FAIL (KEMASKINI HANDOFF - FASA 5.1 SELESAI)
 ------------------------------------------------------------
 [DITAMBAH]
 - Tiada
 
 [DIUBAH]
-- app/src/main/java/com/muzrc/adbautomy/core/AdbHelper.kt
-- app/src/main/java/com/muzrc/adbautomy/service/AppMonitorService.kt
-- app/src/main/java/com/muzrc/adbautomy/ui/components/AdbCards.kt
 - handoff.txt
 
 [DIPADAM]

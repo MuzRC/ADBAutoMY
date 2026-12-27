@@ -31,6 +31,18 @@ enum class AdbToggleResult {
     FAILED
 }
 
+enum class ShizukuTriggerResult {
+    SENT,
+    SKIPPED_DISABLED,
+    SKIPPED_NOT_INSTALLED,
+    SKIPPED_NO_TOKEN,
+    SKIPPED_PAUSED,
+    SKIPPED_NO_WIFI,
+    SKIPPED_ADB_OFF,
+    SKIPPED_COOLDOWN,
+    FAILED
+}
+
 object AdbHelper {
 
     fun isWirelessDebuggingSupported(): Boolean =
@@ -56,16 +68,22 @@ object AdbHelper {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    fun isDevGuardInstalled(context: Context): Boolean {
+    fun isDevGuardInstalled(context: Context): Boolean =
+        isPackageInstalled(context, AppConstants.DEVGUARD_PACKAGE)
+
+    fun isShizukuInstalled(context: Context): Boolean =
+        isPackageInstalled(context, AppConstants.SHIZUKU_PACKAGE)
+
+    private fun isPackageInstalled(context: Context, packageName: String): Boolean {
         return runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.packageManager.getPackageInfo(
-                    AppConstants.DEVGUARD_PACKAGE,
+                    packageName,
                     PackageManager.PackageInfoFlags.of(0)
                 )
             } else {
                 @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo(AppConstants.DEVGUARD_PACKAGE, 0)
+                context.packageManager.getPackageInfo(packageName, 0)
             }
             true
         }.getOrDefault(false)
@@ -206,6 +224,72 @@ object AdbHelper {
             prefs = prefs,
             triggerLabel = triggerLabel
         )
+    }
+
+    fun sendShizukuStartBroadcast(
+        context: Context,
+        prefs: PrefsManager,
+        triggerLabel: String = "",
+        force: Boolean = false
+    ): ShizukuTriggerResult {
+        if (!force) {
+            if (!prefs.autoStartShizuku) {
+                return ShizukuTriggerResult.SKIPPED_DISABLED
+            }
+            if (prefs.isPausedNow()) {
+                return ShizukuTriggerResult.SKIPPED_PAUSED
+            }
+            if (!isWifiConnected(context)) {
+                return ShizukuTriggerResult.SKIPPED_NO_WIFI
+            }
+            if (!isAdbWifiEnabled(context)) {
+                return ShizukuTriggerResult.SKIPPED_ADB_OFF
+            }
+            val elapsed = System.currentTimeMillis() - prefs.lastShizukuTriggerMs
+            if (elapsed in 0L until AppConstants.SHIZUKU_AUTO_START_COOLDOWN_MS) {
+                return ShizukuTriggerResult.SKIPPED_COOLDOWN
+            }
+        }
+
+        if (!isShizukuInstalled(context)) {
+            if (force) {
+                prefs.appendLog(
+                    LogLevel.WARN,
+                    "Shizuku (${AppConstants.SHIZUKU_PACKAGE}) tidak ditemui pada peranti ini."
+                )
+            }
+            return ShizukuTriggerResult.SKIPPED_NOT_INSTALLED
+        }
+
+        val token = prefs.shizukuAuthToken.trim()
+        if (token.isBlank()) {
+            prefs.appendLog(
+                LogLevel.WARN,
+                "Token auth Shizuku kosong — tampal token daripada Shizuku → Intents → Start."
+            )
+            return ShizukuTriggerResult.SKIPPED_NO_TOKEN
+        }
+
+        return try {
+            val intent = Intent(AppConstants.SHIZUKU_ACTION_START).apply {
+                setPackage(AppConstants.SHIZUKU_PACKAGE)
+                putExtra(AppConstants.SHIZUKU_EXTRA_AUTH, token)
+            }
+            context.sendBroadcast(intent)
+            prefs.lastShizukuTriggerMs = System.currentTimeMillis()
+            val suffix = if (triggerLabel.isNotBlank()) " ($triggerLabel)" else ""
+            prefs.appendLog(
+                LogLevel.SUCCESS,
+                "Isyarat START dihantar ke Shizuku$suffix."
+            )
+            ShizukuTriggerResult.SENT
+        } catch (e: Exception) {
+            prefs.appendLog(
+                LogLevel.WARN,
+                "Gagal menghantar isyarat START ke Shizuku: ${e.message ?: e.javaClass.simpleName}"
+            )
+            ShizukuTriggerResult.FAILED
+        }
     }
 
     fun openDeveloperOptions(context: Context): Boolean {

@@ -5,7 +5,7 @@ Pencipta      : Musa Bin Sarudin (MuzRC)
 Repositori    : https://github.com/MuzRC/ADBAutoMY
 Pakej         : com.muzrc.adbautomy
 Platform      : Android (Kotlin + Jetpack Compose Ringan)
-Sasaran Khas  : Tablet & Peranti Android (Auto Wireless Debugging + Kerjasama DevGuard)
+Sasaran Khas  : Tablet & Peranti Android (Auto Wireless Debugging + Kerjasama DevGuard + Auto-Start Shizuku)
 JDK / Gradle  : Java 21 / Gradle 8.9 / AGP 8.7.2 / Kotlin 2.0.21
 SDK           : compileSdk 35 | targetSdk 35 | minSdk 26
 Bahasa UI     : Bahasa Melayu
@@ -33,25 +33,30 @@ Tema UI       : Dwi-Tema (Cyber Sapphire Gelap Lalai & Soft Day Cerah)
   * AdbPortFinder.kt: Imbasan mDNS ringan melalui NsdManager (_adb-tls-connect._tcp.) dengan tamat masa automatik 12 saat, sokongan penuh API 34+ (registerServiceInfoCallback) serta baris gilir resolve selamat untuk Android 11-13, dan penapisan IPv4 tempatan.
   * AppMonitorService.kt: Foreground Service ringan (specialUse) dengan ConnectivityManager.NetworkCallback, ContentObserver pada adb_wifi_enabled, aliran keadaan langsung StateFlow<MonitorState>, pemasa tamat jeda automatik, serta notifikasi senyap.
   * BootReceiver.kt: Auto-mula servis selepas BOOT_COMPLETED dan MY_PACKAGE_REPLACED jika autoStartOnBoot aktif.
-- Antara Muka Skrin Utama Dwi-Tema & Responsif Tablet (SIAP FASA 3 & FASA 4):
+- Integrasi Auto-Start Shizuku (SIAP FASA 5):
+  * Broadcast Intent senyap: Action moe.shizuku.privileged.api.START, Package moe.shizuku.privileged.api, Extra auth=<token>.
+  * Keterlihatan pakej moe.shizuku.privileged.api didaftarkan dalam <queries> AndroidManifest.xml (Android 11+).
+  * Dilangkau secara automatik jika Mod Jeda Bank / DevGuard (prefs.isPausedNow()) sedang aktif, tiada Wi-Fi, Wireless Debugging mati, atau dalam tempoh cooldown 60 saat.
+  * Token auth disimpan secara setempat melalui PrefsManager (tidak ditanam/hardcode dalam APK).
+  * Watchdog dalam Shizuku disyorkan kekal MATI supaya tidak mengganggu Mod Jeda Bank DevGuard.
+- Antara Muka Skrin Utama Dwi-Tema & Responsif Tablet (SIAP FASA 3, FASA 4 & FASA 5):
   * AdbAutoTheme.kt: Dwi-Tema Cyber Sapphire (Gelap Lalai) dan Soft Day (Cerah) dengan edge-to-edge Android 15.
   * MainScreen.kt: Susun atur responsif 1 kolum (telefon) dan 2 kolum papan pemuka (tablet landskap >=720dp).
-  * AdbCards.kt & UpdaterCard.kt: TopHeaderBar, HeroConnectionCard (status AKTIF/MATI/DIJEDA, IPv4, adb connect IP:Port, Salin, Imbas Port, Togol Manual), AutomationControlCard, DevGuardCoopCard (Mod Jeda Bank 15 minit + kiraan undur MM:SS + pintasan DevGuard & Developer Options), UpdaterCard (Semak Kemaskini manual, nota keluaran, muat turun berterusan, Batal, Pasang APK Tersimpan), PermissionHealthCard, dan ActivityLogCard masa sebenar.
+  * AdbCards.kt & UpdaterCard.kt: TopHeaderBar, HeroConnectionCard, AutomationControlCard (kini merangkumi suis Auto-Start Shizuku, ruang input Token Auth Shizuku, butang Tampal, Simpan & Uji Hantar Start), DevGuardCoopCard, UpdaterCard, PermissionHealthCard, dan ActivityLogCard.
 - Protokol Kerjasama DevGuard (com.muzrc.devguard - SIAP PENERIMA FASA 2 & UI FASA 3):
   * DevGuardReceiver.kt menerima:
     - com.muzrc.adbautomy.ACTION_PAUSE (extra: pause_minutes [lalai 15], pause_reason, disable_adb_now [boolean])
     - com.muzrc.adbautomy.ACTION_RESUME
   * Mod Jeda Bank manual tersedia terus dalam UI sementara DevGuard dikemaskini.
 - Semakan Sistem In-App Updater (Peraturan 8 - DISAHKAN AKTIF FASA 4):
-  * Butang manual "Semak Kemaskini" + "Muat Turun & Pasang" / "Batal Muat Turun" + "Pasang APK Tersimpan" terletak dalam UpdaterCard.kt pada Skrin Utama (merujuk version.json rasmi dari GitHub MuzRC/ADBAutoMY menggunakan org.json.JSONObject tanpa pustaka berat).
-  * ApkDownloadService.kt jalankan muat turun berterusan di Foreground Service (dataSync) bersama PARTIAL_WAKE_LOCK dan WifiLock walaupun skrin dimatikan (screen off), menyokong ubah hala (redirect) GitHub Releases sehingga 6 lompatan, kemas kini bar kemajuan terkawal (350ms / >=2%), dan pembersihan APK lama automatik di cache/updates/.
-  * ApkInstaller.kt laksana auto-install satu kali (tryAutoInstallOnce) secara tidak menyekat (non-blocking Handler + AtomicBoolean + pendinding anti-gandaan 15 saat) melalui FileProvider selepas muat turun selesai, lengkap dengan semakan izin canRequestPackageInstalls() untuk mengelakkan aplikasi membeku (install freeze).
+  * Butang manual "Semak Kemaskini" + "Muat Turun & Pasang" / "Batal Muat Turun" + "Pasang APK Tersimpan" terletak dalam UpdaterCard.kt pada Skrin Utama.
+  * ApkDownloadService.kt jalankan muat turun berterusan di Foreground Service (dataSync) bersama PARTIAL_WAKE_LOCK dan WifiLock walaupun skrin dimatikan (screen off).
+  * ApkInstaller.kt laksana auto-install satu kali secara tidak menyekat melalui FileProvider untuk mengelakkan aplikasi membeku (install freeze).
 - Aliran Kerja CI/CD & Pengoptimuman R8 (DISAHKAN SIAP FASA 4):
-  * .github/workflows/build-apk.yml dibina khusus untuk MuzRC/ADBAutoMY (Java 21, Gradle 8.9, R8 aktif, Gemini 3.5 Flash Lite untuk release notes, zipalign & apksigner menggunakan 5 Repository Secrets sah, GitHub Releases, kemas kini automatik version.json, dan simpanan Artifacts 14 hari).
-  * 5 Repository Secrets di MuzRC/ADBAutoMY disahkan wujud: GEMINI_API_KEY, KEY_ALIAS, KEY_PASSWORD, KEYSTORE_BASE64, STORE_PASSWORD.
+  * .github/workflows/build-apk.yml dibina khusus untuk MuzRC/ADBAutoMY.
 
 ------------------------------------------------------------
-2. STRUKTUR DIREKTORI SEMASA (FASA 4 - LENGKAP)
+2. STRUKTUR DIREKTORI SEMASA (FASA 5 - LENGKAP)
 ------------------------------------------------------------
 ADBAutoMY/
 ├── .github/
@@ -113,32 +118,34 @@ ADBAutoMY/
 3. REKOD KERJA (SUDAH / SEDANG / PERANCANGAN)
 ------------------------------------------------------------
 [SUDAH DILAKSANAKAN]
-- FASA 1 (DIJANA & PUSH): Pembinaan rangka projek asas Kotlin + Jetpack Compose (AGP 8.7.2, Kotlin 2.0.21, Gradle 8.9, SDK 35/minSdk 26, R8 aktif), AndroidManifest.xml asas, ikon pelancar vektor Cyber Sapphire, res/xml/file_paths.xml, lapisan storan PrefsManager.kt, MainActivity.kt pemula, serta dokumen handoff.txt rasmi ADBAutoMY.
-- FASA 2 (DIJANA & PUSH): Pembinaan penuh enjin belakang — AdbHelper.kt, AdbPortFinder.kt, AppMonitorService.kt, BootReceiver.kt, DevGuardReceiver.kt, ikon notifikasi ic_notif_adb.xml, pengemaskinian AndroidManifest.xml & AppConstants.kt, serta handoff.txt.
-- FASA 3 (DIJANA & PUSH): Pembinaan penuh UI Skrin Utama Jetpack Compose Dwi-Tema (Cyber Sapphire / Soft Day), responsif potret & landskap tablet (>=720dp), Kad Hero IP:Port, Kad Kawalan Automasi, Kad Kerjasama DevGuard & Mod Jeda Bank, Kad Kesihatan Izin, Kad Log Aktiviti masa sebenar, pendawaian MainActivity.kt, serta handoff.txt.
-- FASA 4 - FASA AKHIR (DIJANA DALAM ZIP): Pembinaan sistem In-App Updater manual lengkap (UpdateModels.kt, UpdateManager.kt, ApkDownloadService.kt dengan ForegroundService dataSync + PARTIAL_WAKE_LOCK + WifiLock untuk muat turun screen-off, ApkInstaller.kt auto-install satu-kali anti-freeze melalui FileProvider), UpdaterCard.kt + integrasi ke MainActivity.kt, pendaftaran FileProvider & ApkDownloadService dalam AndroidManifest.xml, fail workflow GitHub Actions .github/workflows/build-apk.yml khusus untuk MuzRC/ADBAutoMY, serta pengemaskinian akhir handoff.txt.
+- FASA 1 (DIJANA & PUSH): Pembinaan rangka projek asas Kotlin + Jetpack Compose, AndroidManifest.xml asas, ikon pelancar, file_paths.xml, PrefsManager.kt, MainActivity.kt, handoff.txt.
+- FASA 2 (DIJANA & PUSH): Pembinaan penuh enjin belakang (AdbHelper.kt, AdbPortFinder.kt, AppMonitorService.kt, BootReceiver.kt, DevGuardReceiver.kt, ic_notif_adb.xml).
+- FASA 3 (DIJANA & PUSH): Pembinaan penuh UI Skrin Utama Jetpack Compose Dwi-Tema & responsif tablet.
+- FASA 4 (DIJANA & PUSH): Sistem In-App Updater manual (muat turun screen-off & auto-install bebas freeze) dan workflow CI/CD .github/workflows/build-apk.yml.
+- FASA 5 (DIJANA DALAM ZIP): Integrasi penuh Auto-Start Shizuku melalui Broadcast Intent senyap (moe.shizuku.privileged.api.START + extra auth), penghormatan status jeda DevGuard, cooldown 60 saat, suis Auto-Start Shizuku + ruang input/tampal/simpan Token Auth + butang Uji Hantar Start dalam AutomationControlCard, serta kemas kini handoff.txt.
 
 [SEDANG DILAKSANAKAN]
-- Ekstrak ADBAutoMY_Fasa4.zip di Termux, push ke GitHub (branch main), sahkan binaan GitHub Actions hijau & terbitan GitHub Release + version.json pertama, pasang APK pada tablet/telefon, dan jalankan arahan grant sekali:
-  adb shell pm grant com.muzrc.adbautomy android.permission.WRITE_SECURE_SETTINGS
+- Ekstrak ADBAutoMY_Fasa5.zip ke dalam ~/ADBAutoMY, push ke GitHub (branch main), sahkan binaan GitHub Actions hijau, kemas kini aplikasi melalui In-App Updater atau APK baharu, tampal token auth dari Shizuku → Intents → Start, dan tekan Uji Hantar Start.
 
 [DALAM PERANCANGAN]
-- Ujian lapangan di peranti Android 11+ (sambung Wi-Fi -> auto-on Wireless Debugging -> imbas port mDNS -> salin adb connect -> uji Mod Jeda Bank & Semak Kemaskini dalam aplikasi).
-- FASA SUSULAN (OPSIONAL): Kemas kini kecil pada projek DevGuard untuk menghantar broadcast com.muzrc.adbautomy.ACTION_PAUSE (extra: pause_minutes, pause_reason, disable_adb_now) dan com.muzrc.adbautomy.ACTION_RESUME secara automatik kepada ADBAutoMY.
+- Ujian lapangan selepas reboot peranti (sahkan Wireless Debugging auto-on -> isyarat START dihantar ke Shizuku -> tiada gangguan semasa Mod Jeda Bank DevGuard).
+- FASA SUSULAN (OPSIONAL): Kemas kini kecil pada projek DevGuard untuk menghantar broadcast com.muzrc.adbautomy.ACTION_PAUSE dan ACTION_RESUME secara automatik kepada ADBAutoMY.
 
 ------------------------------------------------------------
-4. REKOD PERUBAHAN STRUKTUR FAIL (FASA 4 - IN-APP UPDATER & WORKFLOW CI/CD)
+4. REKOD PERUBAHAN STRUKTUR FAIL (FASA 5 - AUTO-START SHIZUKU)
 ------------------------------------------------------------
 [DITAMBAH]
-- .github/workflows/build-apk.yml
-- app/src/main/java/com/muzrc/adbautomy/updater/UpdateModels.kt
-- app/src/main/java/com/muzrc/adbautomy/updater/UpdateManager.kt
-- app/src/main/java/com/muzrc/adbautomy/updater/ApkInstaller.kt
-- app/src/main/java/com/muzrc/adbautomy/updater/ApkDownloadService.kt
-- app/src/main/java/com/muzrc/adbautomy/ui/components/UpdaterCard.kt
+- Tiada
 
 [DIUBAH]
 - app/src/main/AndroidManifest.xml
+- app/src/main/java/com/muzrc/adbautomy/data/AppConstants.kt
+- app/src/main/java/com/muzrc/adbautomy/data/PrefsManager.kt
+- app/src/main/java/com/muzrc/adbautomy/core/AdbHelper.kt
+- app/src/main/java/com/muzrc/adbautomy/service/AppMonitorService.kt
+- app/src/main/java/com/muzrc/adbautomy/ui/MainUiState.kt
+- app/src/main/java/com/muzrc/adbautomy/ui/components/AdbCards.kt
+- app/src/main/java/com/muzrc/adbautomy/ui/MainScreen.kt
 - app/src/main/java/com/muzrc/adbautomy/MainActivity.kt
 - handoff.txt
 

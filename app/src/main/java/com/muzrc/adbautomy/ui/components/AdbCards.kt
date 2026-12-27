@@ -45,16 +45,23 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -423,9 +430,16 @@ fun HeroConnectionCard(
 fun AutomationControlCard(
     state: MainUiState,
     onAutoEnableChanged: (Boolean) -> Unit,
-    onAutoStartBootChanged: (Boolean) -> Unit
+    onAutoStartBootChanged: (Boolean) -> Unit,
+    onAutoStartShizukuChanged: (Boolean) -> Unit,
+    onSaveShizukuToken: (String) -> Unit,
+    onPasteShizukuToken: () -> String,
+    onTestShizukuStart: () -> Unit
 ) {
     val palette = LocalAdbPalette.current
+    var tokenInput by remember(state.shizukuAuthToken) {
+        mutableStateOf(state.shizukuAuthToken)
+    }
 
     GlassCard {
         CardSectionHeader(
@@ -453,6 +467,154 @@ fun AutomationControlCard(
             checked = state.autoStartOnBoot,
             onCheckedChange = onAutoStartBootChanged
         )
+
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 10.dp),
+            color = palette.divider
+        )
+
+        ToggleSettingRow(
+            title = "Auto-Start Shizuku",
+            subtitle = "Hantar isyarat broadcast START ke Shizuku selepas Wireless ADB aktif. Dilangkau semasa Mod Jeda DevGuard.",
+            checked = state.autoStartShizuku,
+            onCheckedChange = onAutoStartShizukuChanged
+        )
+
+        if (state.autoStartShizuku) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.codeBoxBg)
+                    .border(1.dp, palette.divider, RoundedCornerShape(12.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "TOKEN AUTH SHIZUKU",
+                        color = palette.textMuted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+                    Text(
+                        text = if (state.isShizukuInstalled) "Shizuku Dikesan" else "Shizuku Tiada",
+                        color = if (state.isShizukuInstalled) palette.success else palette.warn,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                OutlinedTextField(
+                    value = tokenInput,
+                    onValueChange = { tokenInput = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            text = "Salin auth dari Shizuku → Intents → Start",
+                            color = palette.textMuted,
+                            fontSize = 12.sp
+                        )
+                    },
+                    textStyle = TextStyle(
+                        color = palette.textPrimary,
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.accent,
+                        unfocusedBorderColor = palette.cardBorder,
+                        focusedContainerColor = palette.cardBg,
+                        unfocusedContainerColor = palette.cardBg
+                    )
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val pasted = onPasteShizukuToken()
+                            if (pasted.isNotBlank()) {
+                                tokenInput = pasted
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, palette.cardBorder),
+                        contentPadding = PaddingValues(vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = "Tampal",
+                            color = palette.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    Button(
+                        onClick = { onSaveShizukuToken(tokenInput) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = if (palette.isDark) Color(0xFF04131E) else Color.White
+                        ),
+                        contentPadding = PaddingValues(vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = "Simpan",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        if (tokenInput.trim() != state.shizukuAuthToken.trim()) {
+                            onSaveShizukuToken(tokenInput)
+                        }
+                        onTestShizukuStart()
+                    },
+                    enabled = state.isShizukuInstalled && tokenInput.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (state.isShizukuInstalled && tokenInput.isNotBlank()) {
+                            palette.accent.copy(alpha = 0.55f)
+                        } else {
+                            palette.cardBorder
+                        }
+                    ),
+                    contentPadding = PaddingValues(vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = if (state.isShizukuInstalled && tokenInput.isNotBlank()) palette.accent else palette.textMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Uji Hantar Start",
+                        color = if (state.isShizukuInstalled && tokenInput.isNotBlank()) palette.accent else palette.textMuted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -781,7 +943,7 @@ fun ActivityLogCard(
                     .padding(14.dp)
             ) {
                 Text(
-                    text = "Belum ada catatan aktiviti. Peristiwa Wi-Fi, port mDNS, dan isyarat DevGuard akan dipaparkan di sini.",
+                    text = "Belum ada catatan aktiviti. Peristiwa Wi-Fi, port mDNS, isyarat Shizuku, dan DevGuard akan dipaparkan di sini.",
                     color = palette.textMuted,
                     fontSize = 12.sp
                 )

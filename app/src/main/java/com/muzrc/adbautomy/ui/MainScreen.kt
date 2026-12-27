@@ -42,6 +42,10 @@ fun MainScreen(
     onManualToggleAdb: () -> Unit,
     onAutoEnableChanged: (Boolean) -> Unit,
     onAutoStartBootChanged: (Boolean) -> Unit,
+    onAutoStartShizukuChanged: (Boolean) -> Unit,
+    onSaveShizukuToken: (String) -> Unit,
+    onPasteShizukuToken: () -> String,
+    onTestShizukuStart: () -> Unit,
     onStartBankPause: () -> Unit,
     onResumeNow: () -> Unit,
     onOpenDevGuard: () -> Unit,
@@ -128,7 +132,11 @@ fun MainScreen(
                                 AutomationControlCard(
                                     state = state,
                                     onAutoEnableChanged = onAutoEnableChanged,
-                                    onAutoStartBootChanged = onAutoStartBootChanged
+                                    onAutoStartBootChanged = onAutoStartBootChanged,
+                                    onAutoStartShizukuChanged = onAutoStartShizukuChanged,
+                                    onSaveShizukuToken = onSaveShizukuToken,
+                                    onPasteShizukuToken = onPasteShizukuToken,
+                                    onTestShizukuStart = onTestShizukuStart
                                 )
                                 PermissionHealthCard(
                                     state = state,
@@ -156,7 +164,11 @@ fun MainScreen(
                         AutomationControlCard(
                             state = state,
                             onAutoEnableChanged = onAutoEnableChanged,
-                            onAutoStartBootChanged = onAutoStartBootChanged
+                            onAutoStartBootChanged = onAutoStartBootChanged,
+                            onAutoStartShizukuChanged = onAutoStartShizukuChanged,
+                            onSaveShizukuToken = onSaveShizukuToken,
+                            onPasteShizukuToken = onPasteShizukuToken,
+                            onTestShizukuStart = onTestShizukuStart
                         )
                     }
                     item(key = "devguard") {

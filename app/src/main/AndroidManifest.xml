@@ -24,9 +24,10 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Keterlihatan pakej untuk kerjasama pintasan DevGuard (Android 11+) -->
+    <!-- Keterlihatan pakej untuk kerjasama pintasan DevGuard & Shizuku (Android 11+) -->
     <queries>
         <package android:name="com.muzrc.devguard" />
+        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <application

@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.muzrc.adbautomy.core.AdbHelper
 import com.muzrc.adbautomy.core.AdbToggleResult
+import com.muzrc.adbautomy.core.ShizukuTriggerResult
 import com.muzrc.adbautomy.data.AppConstants
 import com.muzrc.adbautomy.data.LogLevel
 import com.muzrc.adbautomy.data.PrefsManager
@@ -50,6 +51,9 @@ class MainActivity : ComponentActivity() {
     private val isDarkThemeState = mutableStateOf(true)
     private val autoEnableState = mutableStateOf(true)
     private val autoStartBootState = mutableStateOf(true)
+    private val autoStartShizukuState = mutableStateOf(true)
+    private val isShizukuInstalledState = mutableStateOf(false)
+    private val shizukuAuthTokenState = mutableStateOf("")
     private val hasWriteSecureState = mutableStateOf(false)
     private val isBatteryUnrestrictedState = mutableStateOf(false)
     private val hasNotificationPermState = mutableStateOf(true)
@@ -165,6 +169,9 @@ class MainActivity : ComponentActivity() {
                 isScanningPort = monitorState.isScanningPort,
                 autoEnableOnWifi = autoEnableState.value,
                 autoStartOnBoot = autoStartBootState.value,
+                autoStartShizuku = autoStartShizukuState.value,
+                isShizukuInstalled = isShizukuInstalledState.value,
+                shizukuAuthToken = shizukuAuthTokenState.value,
                 isPaused = effectivePaused,
                 pauseReason = monitorState.pauseReason.ifBlank { pauseReasonState.value },
                 remainingPauseSeconds = remainingPauseSeconds,
@@ -251,6 +258,54 @@ class MainActivity : ComponentActivity() {
                             if (enabled) "Auto-Mula Boot diaktifkan." else "Auto-Mula Boot dimatikan."
                         )
                         syncPrefsAndSystemSnapshot()
+                    },
+                    onAutoStartShizukuChanged = { enabled ->
+                        prefs.autoStartShizuku = enabled
+                        prefs.appendLog(
+                            LogLevel.INFO,
+                            if (enabled) "Auto-Start Shizuku diaktifkan." else "Auto-Start Shizuku dimatikan."
+                        )
+                        syncPrefsAndSystemSnapshot()
+                    },
+                    onSaveShizukuToken = { rawToken ->
+                        val clean = rawToken.trim()
+                        prefs.shizukuAuthToken = clean
+                        prefs.appendLog(
+                            LogLevel.INFO,
+                            if (clean.isNotBlank()) "Token auth Shizuku disimpan."
+                            else "Token auth Shizuku dikosongkan."
+                        )
+                        syncPrefsAndSystemSnapshot()
+                        showToastMessage(
+                            if (clean.isNotBlank()) "Token auth Shizuku berjaya disimpan."
+                            else "Token auth Shizuku telah dikosongkan."
+                        )
+                    },
+                    onPasteShizukuToken = {
+                        val text = readFromClipboard()
+                        if (text.isBlank()) {
+                            showToastMessage("Papan keratan kosong.")
+                        }
+                        text
+                    },
+                    onTestShizukuStart = {
+                        val res = AdbHelper.sendShizukuStartBroadcast(
+                            context = this@MainActivity,
+                            prefs = prefs,
+                            triggerLabel = "Ujian Manual",
+                            force = true
+                        )
+                        syncPrefsAndSystemSnapshot()
+                        when (res) {
+                            ShizukuTriggerResult.SENT ->
+                                showToastMessage("Isyarat START dihantar ke Shizuku.")
+                            ShizukuTriggerResult.SKIPPED_NOT_INSTALLED ->
+                                showToastMessage("Aplikasi Shizuku tidak ditemui.")
+                            ShizukuTriggerResult.SKIPPED_NO_TOKEN ->
+                                showToastMessage("Sila tampal & simpan token auth Shizuku dahulu.")
+                            else ->
+                                showToastMessage("Gagal menghantar isyarat START ke Shizuku.")
+                        }
                     },
                     onStartBankPause = {
                         AppMonitorService.pause(
@@ -388,6 +443,9 @@ class MainActivity : ComponentActivity() {
         isDarkThemeState.value = prefs.isDarkTheme
         autoEnableState.value = prefs.autoEnableOnWifi
         autoStartBootState.value = prefs.autoStartOnBoot
+        autoStartShizukuState.value = prefs.autoStartShizuku
+        isShizukuInstalledState.value = AdbHelper.isShizukuInstalled(this)
+        shizukuAuthTokenState.value = prefs.shizukuAuthToken
         hasWriteSecureState.value = AdbHelper.hasWriteSecureSettings(this)
         isBatteryUnrestrictedState.value = AdbHelper.isIgnoringBatteryOptimizations(this)
         hasNotificationPermState.value = AdbHelper.isNotificationPermissionGranted(this)
@@ -409,5 +467,12 @@ class MainActivity : ComponentActivity() {
     private fun copyToClipboard(label: String, text: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    }
+
+    private fun readFromClipboard(): String {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
+        val clip = cm.primaryClip ?: return ""
+        if (clip.itemCount <= 0) return ""
+        return clip.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
     }
 }

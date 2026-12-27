@@ -199,9 +199,21 @@ class AppMonitorService : Service() {
                     AdbHelper.isWifiConnected(applicationContext)
                 ) {
                     triggerPortScan()
+                    scheduleShizukuTrigger(triggerLabel)
                 }
             }, delay)
         }
+    }
+
+    private fun scheduleShizukuTrigger(triggerLabel: String) {
+        mainHandler.postDelayed({
+            AdbHelper.sendShizukuStartBroadcast(
+                context = applicationContext,
+                prefs = prefs,
+                triggerLabel = triggerLabel,
+                force = false
+            )
+        }, AppConstants.SHIZUKU_TRIGGER_DELAY_MS)
     }
 
     private fun triggerPortScan() {
@@ -219,6 +231,12 @@ class AppMonitorService : Service() {
                     isScanningPort = false
                 )
                 updateNotification()
+                AdbHelper.sendShizukuStartBroadcast(
+                    context = applicationContext,
+                    prefs = prefs,
+                    triggerLabel = "Port Ditemui",
+                    force = false
+                )
             },
             onFinished = {
                 _state.value = _state.value.copy(isScanningPort = false)

@@ -12,6 +12,13 @@ object AppConstants {
     const val EXTRA_DISABLE_ADB_NOW = "disable_adb_now"
     const val DEFAULT_PAUSE_MINUTES = 15
 
+    // Integrasi Auto-Start Shizuku melalui Broadcast Intent
+    const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+    const val SHIZUKU_ACTION_START = "moe.shizuku.privileged.api.START"
+    const val SHIZUKU_EXTRA_AUTH = "auth"
+    const val SHIZUKU_AUTO_START_COOLDOWN_MS = 60_000L
+    const val SHIZUKU_TRIGGER_DELAY_MS = 1_500L
+
     // Konfigurasi Wireless Debugging & mDNS
     const val SETTING_ADB_WIFI_ENABLED = "adb_wifi_enabled"
     const val NSD_ADB_TLS_CONNECT = "_adb-tls-connect._tcp."

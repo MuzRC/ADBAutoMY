@@ -21,6 +21,18 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_START_BOOT, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_START_BOOT, value).apply()
 
+    var autoStartShizuku: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_START_SHIZUKU, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_START_SHIZUKU, value).apply()
+
+    var shizukuAuthToken: String
+        get() = prefs.getString(KEY_SHIZUKU_AUTH_TOKEN, "")?.trim() ?: ""
+        set(value) = prefs.edit().putString(KEY_SHIZUKU_AUTH_TOKEN, value.trim()).apply()
+
+    var lastShizukuTriggerMs: Long
+        get() = prefs.getLong(KEY_LAST_SHIZUKU_TRIGGER_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_SHIZUKU_TRIGGER_MS, value).apply()
+
     var isDarkTheme: Boolean
         get() = prefs.getBoolean(KEY_DARK_THEME, true)
         set(value) = prefs.edit().putBoolean(KEY_DARK_THEME, value).apply()
@@ -134,6 +146,9 @@ class PrefsManager(context: Context) {
     companion object {
         const val KEY_AUTO_ENABLE_WIFI = "auto_enable_wifi"
         const val KEY_AUTO_START_BOOT = "auto_start_boot"
+        const val KEY_AUTO_START_SHIZUKU = "auto_start_shizuku"
+        const val KEY_SHIZUKU_AUTH_TOKEN = "shizuku_auth_token"
+        const val KEY_LAST_SHIZUKU_TRIGGER_MS = "last_shizuku_trigger_ms"
         const val KEY_DARK_THEME = "dark_theme"
         const val KEY_LAST_ENDPOINT = "last_endpoint"
         const val KEY_LAST_WIFI_NAME = "last_wifi_name"

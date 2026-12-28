@@ -16,6 +16,8 @@ object AppConstants {
     const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     const val SHIZUKU_ACTION_START = "moe.shizuku.privileged.api.START"
     const val SHIZUKU_EXTRA_AUTH = "auth"
+    const val SHIZUKU_EXTRA_SOURCE = "source"
+    const val SHIZUKU_SOURCE_PREFIX = "ADBAutoMY"
     const val SHIZUKU_AUTO_START_COOLDOWN_MS = 60_000L
     const val SHIZUKU_TRIGGER_DELAY_MS = 1_500L
 

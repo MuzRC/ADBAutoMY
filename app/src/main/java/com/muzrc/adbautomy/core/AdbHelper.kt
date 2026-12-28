@@ -268,9 +268,11 @@ object AdbHelper {
         }
 
         return try {
+            val sourceTag = buildShizukuSourceTag(triggerLabel)
             val intent = Intent(AppConstants.SHIZUKU_ACTION_START).apply {
                 setPackage(AppConstants.SHIZUKU_PACKAGE)
                 putExtra(AppConstants.SHIZUKU_EXTRA_AUTH, token)
+                putExtra(AppConstants.SHIZUKU_EXTRA_SOURCE, sourceTag)
             }
             context.sendBroadcast(intent)
             prefs.lastShizukuTriggerMs = System.currentTimeMillis()
@@ -292,6 +294,15 @@ object AdbHelper {
                 "Gagal menghantar isyarat START ke Shizuku: ${e.message ?: e.javaClass.simpleName}"
             )
             ShizukuTriggerResult.FAILED
+        }
+    }
+
+    private fun buildShizukuSourceTag(triggerLabel: String): String {
+        val clean = triggerLabel.replace("|", "/").trim()
+        return if (clean.isNotEmpty()) {
+            "${AppConstants.SHIZUKU_SOURCE_PREFIX}:$clean"
+        } else {
+            AppConstants.SHIZUKU_SOURCE_PREFIX
         }
     }
 

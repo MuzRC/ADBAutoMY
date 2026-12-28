@@ -35,20 +35,34 @@ class DevGuardReceiver : BroadcastReceiver() {
                     "Dijeda selama $minutes minit ($reason)."
                 )
 
-                if (AppMonitorService.state.value.isServiceRunning) {
+                val handledByService = if (AppMonitorService.state.value.isServiceRunning) {
                     AppMonitorService.pause(
                         context = context,
                         minutes = minutes,
                         reason = reason,
                         disableAdbNow = disableAdbNow
                     )
-                } else if (disableAdbNow) {
-                    AdbHelper.setAdbWifiEnabled(
+                } else {
+                    false
+                }
+
+                if (!handledByService) {
+                    prefs.lastShizukuTriggerMs = 0L
+                    AdbHelper.sendShizukuWatchdogPause(
                         context = context,
-                        enabled = false,
                         prefs = prefs,
-                        triggerLabel = reason
+                        durationMinutes = minutes,
+                        reason = reason,
+                        triggerLabel = "DevGuard_Pause"
                     )
+                    if (disableAdbNow) {
+                        AdbHelper.setAdbWifiEnabled(
+                            context = context,
+                            enabled = false,
+                            prefs = prefs,
+                            triggerLabel = reason
+                        )
+                    }
                 }
             }
 
@@ -59,13 +73,31 @@ class DevGuardReceiver : BroadcastReceiver() {
                     "Isyarat sambung diterima daripada DevGuard."
                 )
 
-                if (AppMonitorService.state.value.isServiceRunning) {
+                val handledByService = if (AppMonitorService.state.value.isServiceRunning) {
                     AppMonitorService.resume(context)
                 } else {
+                    false
+                }
+
+                if (!handledByService) {
+                    AdbHelper.sendShizukuWatchdogResume(
+                        context = context,
+                        prefs = prefs,
+                        reason = "DevGuard Sambung",
+                        autoStart = false,
+                        triggerLabel = "DevGuard_Resume"
+                    )
                     AdbHelper.evaluateAutoEnable(
                         context = context,
                         prefs = prefs,
                         triggerLabel = "DevGuard Sambung"
+                    )
+                    AdbHelper.sendShizukuStartBroadcast(
+                        context = context,
+                        prefs = prefs,
+                        triggerLabel = "DevGuard_Resume",
+                        force = false,
+                        bypassCooldown = true
                     )
                 }
             }

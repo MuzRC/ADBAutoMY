@@ -20,6 +20,13 @@ object AppConstants {
     const val SHIZUKU_SOURCE_PREFIX = "ADBAutoMY"
     const val SHIZUKU_AUTO_START_COOLDOWN_MS = 60_000L
     const val SHIZUKU_TRIGGER_DELAY_MS = 1_500L
+    const val SHIZUKU_ACTION_WATCHDOG_PAUSE = "moe.shizuku.privileged.api.WATCHDOG_PAUSE"
+    const val SHIZUKU_ACTION_WATCHDOG_RESUME = "moe.shizuku.privileged.api.WATCHDOG_RESUME"
+    const val SHIZUKU_ACTION_WATCHDOG_EVENT = "moe.shizuku.privileged.api.WATCHDOG_EVENT"
+    const val SHIZUKU_EXTRA_DURATION_MIN = "duration_min"
+    const val SHIZUKU_EXTRA_REASON = "reason"
+    const val SHIZUKU_EXTRA_AUTO_START = "auto_start"
+    const val SHIZUKU_BACKUP_DELAY_MS = 12_000L
 
     // Konfigurasi Wireless Debugging & mDNS
     const val SETTING_ADB_WIFI_ENABLED = "adb_wifi_enabled"

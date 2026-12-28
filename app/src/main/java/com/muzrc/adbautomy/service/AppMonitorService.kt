@@ -5,8 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.database.ContentObserver
 import android.net.ConnectivityManager
@@ -26,6 +28,7 @@ import com.muzrc.adbautomy.R
 import com.muzrc.adbautomy.core.AdbHelper
 import com.muzrc.adbautomy.core.AdbPortFinder
 import com.muzrc.adbautomy.core.AdbToggleResult
+import com.muzrc.adbautomy.core.ShizukuTriggerResult
 import com.muzrc.adbautomy.data.AppConstants
 import com.muzrc.adbautomy.data.LogLevel
 import com.muzrc.adbautomy.data.PrefsManager
@@ -54,12 +57,58 @@ class AppMonitorService : Service() {
 
     private var networkCallbackRegistered = false
     private var adbObserverRegistered = false
+    private var watchdogEventReceiverRegistered = false
+    private var unlockReceiverRegistered = false
     private var pendingShizukuRunnable: Runnable? = null
+    private var pendingWatchdogBackupRunnable: Runnable? = null
+    private var pendingBackupOnUnlock = false
 
     private val pauseExpiryRunnable = Runnable {
         prefs.clearPause()
         prefs.appendLog(LogLevel.DEVGUARD, "Tempoh jeda tamat — menyambung pemantauan automatik.")
+        AdbHelper.sendShizukuWatchdogResume(
+            context = applicationContext,
+            prefs = prefs,
+            reason = "Tamat Jeda",
+            autoStart = false,
+            triggerLabel = "Tamat Jeda"
+        )
         evaluateNow("Tamat Jeda", bypassShizukuCooldown = true)
+    }
+
+    private val watchdogEventReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent?) {
+            if (intent?.action != AppConstants.SHIZUKU_ACTION_WATCHDOG_EVENT) return
+            val event = intent.getStringExtra("event").orEmpty()
+            val reason = intent.getStringExtra("reason").orEmpty()
+            val adb = intent.getIntExtra("adb", -1)
+            val dev = intent.getIntExtra("dev", -1)
+            val tcpPort = intent.getIntExtra("tcpPort", -1)
+            val wifi = intent.getBooleanExtra("wifi", false)
+            val paused = intent.getBooleanExtra("paused", false)
+
+            mainHandler.post {
+                handleWatchdogEvent(event, reason, adb, dev, tcpPort, wifi, paused)
+            }
+        }
+    }
+
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_USER_PRESENT) return
+            mainHandler.post {
+                if (!pendingBackupOnUnlock) return@post
+                pendingBackupOnUnlock = false
+                if (prefs.isPausedNow() || !prefs.autoStartShizuku) return@post
+                AdbHelper.sendShizukuStartBroadcast(
+                    context = applicationContext,
+                    prefs = prefs,
+                    triggerLabel = "Backup_Unlock",
+                    force = false,
+                    bypassCooldown = false
+                )
+            }
+        }
     }
 
     private val wifiCallback = object : ConnectivityManager.NetworkCallback() {
@@ -106,6 +155,7 @@ class AppMonitorService : Service() {
         startAsForeground()
         registerWifiCallback()
         registerAdbObserver()
+        registerWatchdogAndUnlockReceivers()
         schedulePauseExpiryIfNeeded()
 
         prefs.appendLog(LogLevel.INFO, "Servis pemantauan latar belakang dimulakan.")
@@ -118,6 +168,7 @@ class AppMonitorService : Service() {
         when (intent?.action) {
             ACTION_STOP_MONITOR -> {
                 cancelPendingShizukuTrigger()
+                cancelPendingWatchdogBackup(clearUnlockFlag = true)
                 prefs.appendLog(LogLevel.INFO, "Servis pemantauan dihentikan oleh pengguna.")
                 stopSelf()
                 return START_NOT_STICKY
@@ -143,8 +194,21 @@ class AppMonitorService : Service() {
                 val disableAdb = intent.getBooleanExtra(AppConstants.EXTRA_DISABLE_ADB_NOW, false)
 
                 cancelPendingShizukuTrigger()
+                cancelPendingWatchdogBackup(clearUnlockFlag = true)
                 prefs.lastShizukuTriggerMs = 0L
                 prefs.setPauseMinutes(minutes, reason)
+                val pauseSource = if (reason.contains("DevGuard", ignoreCase = true)) {
+                    "DevGuard_Pause"
+                } else {
+                    "Mod_Jeda"
+                }
+                AdbHelper.sendShizukuWatchdogPause(
+                    context = applicationContext,
+                    prefs = prefs,
+                    durationMinutes = minutes,
+                    reason = reason,
+                    triggerLabel = pauseSource
+                )
                 if (disableAdb) {
                     AdbHelper.setAdbWifiEnabled(
                         context = applicationContext,
@@ -159,7 +223,15 @@ class AppMonitorService : Service() {
 
             ACTION_RESUME_MONITOR -> {
                 mainHandler.removeCallbacks(pauseExpiryRunnable)
+                cancelPendingWatchdogBackup(clearUnlockFlag = true)
                 prefs.clearPause()
+                AdbHelper.sendShizukuWatchdogResume(
+                    context = applicationContext,
+                    prefs = prefs,
+                    reason = "Sambung Semula",
+                    autoStart = false,
+                    triggerLabel = "Sambung Semula"
+                )
                 evaluateNow("Sambung Semula", bypassShizukuCooldown = true)
             }
 
@@ -174,10 +246,12 @@ class AppMonitorService : Service() {
 
     override fun onDestroy() {
         cancelPendingShizukuTrigger()
+        cancelPendingWatchdogBackup(clearUnlockFlag = true)
         mainHandler.removeCallbacksAndMessages(null)
         portFinder.stopScan(notifyFinished = false)
         unregisterWifiCallback()
         unregisterAdbObserver()
+        unregisterWatchdogAndUnlockReceivers()
 
         _state.value = _state.value.copy(
             isServiceRunning = false,
@@ -250,6 +324,94 @@ class AppMonitorService : Service() {
     private fun cancelPendingShizukuTrigger() {
         pendingShizukuRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingShizukuRunnable = null
+    }
+
+    private fun handleWatchdogEvent(
+        event: String,
+        reason: String,
+        adb: Int,
+        dev: Int,
+        tcpPort: Int,
+        wifi: Boolean,
+        paused: Boolean
+    ) {
+        when (event) {
+            "RECOVERED" -> {
+                val hadPending = pendingWatchdogBackupRunnable != null || pendingBackupOnUnlock
+                cancelPendingWatchdogBackup(clearUnlockFlag = true)
+                if (hadPending) {
+                    prefs.appendLog(LogLevel.INFO, "Shizuku Smart Watchdog berjaya pulih sendiri.")
+                }
+            }
+
+            "PAUSED" -> {
+                cancelPendingWatchdogBackup(clearUnlockFlag = true)
+            }
+
+            "SKIPPED" -> {
+                when (reason) {
+                    "paused", "adb_disabled", "dev_opts_disabled", "no_tcp_no_wifi" -> {
+                        cancelPendingWatchdogBackup(clearUnlockFlag = true)
+                    }
+
+                    "cooldown", "max_attempts" -> {
+                        if (!prefs.isPausedNow() && !paused && prefs.autoStartShizuku &&
+                            adb == 1 && dev == 1 && (tcpPort > 0 || wifi)
+                        ) {
+                            pendingBackupOnUnlock = true
+                        }
+                    }
+                }
+            }
+
+            "CRASHED" -> {
+                if (prefs.isPausedNow() || paused || !prefs.autoStartShizuku) {
+                    cancelPendingWatchdogBackup(clearUnlockFlag = true)
+                    return
+                }
+                if (adb == 1 && dev == 1 && (tcpPort > 0 || wifi)) {
+                    scheduleWatchdogBackup(tcpPort = tcpPort, wifi = wifi)
+                }
+            }
+        }
+    }
+
+    private fun scheduleWatchdogBackup(tcpPort: Int, wifi: Boolean) {
+        cancelPendingWatchdogBackup(clearUnlockFlag = false)
+        val task = Runnable {
+            pendingWatchdogBackupRunnable = null
+            if (prefs.isPausedNow() || !prefs.autoStartShizuku) return@Runnable
+            if (!AdbHelper.isDevOptionsEnabled(applicationContext)) return@Runnable
+            if (!AdbHelper.isUsbAdbEnabled(applicationContext) &&
+                !AdbHelper.isAdbWifiEnabled(applicationContext)
+            ) {
+                return@Runnable
+            }
+            val result = AdbHelper.sendShizukuStartBroadcast(
+                context = applicationContext,
+                prefs = prefs,
+                triggerLabel = "Backup_Watchdog",
+                force = false,
+                bypassCooldown = false
+            )
+            pendingBackupOnUnlock = (result == ShizukuTriggerResult.SENT ||
+                result == ShizukuTriggerResult.SKIPPED_COOLDOWN ||
+                result == ShizukuTriggerResult.FAILED)
+        }
+        pendingWatchdogBackupRunnable = task
+        mainHandler.postDelayed(task, AppConstants.SHIZUKU_BACKUP_DELAY_MS)
+        prefs.appendLog(
+            LogLevel.INFO,
+            "Shizuku CRASHED dikesan (tcp=$tcpPort, wifi=$wifi) — sandaran 12s sedia."
+        )
+    }
+
+    private fun cancelPendingWatchdogBackup(clearUnlockFlag: Boolean) {
+        pendingWatchdogBackupRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingWatchdogBackupRunnable = null
+        if (clearUnlockFlag) {
+            pendingBackupOnUnlock = false
+        }
     }
 
     private fun triggerPortScan() {
@@ -325,6 +487,42 @@ class AppMonitorService : Service() {
             contentResolver.unregisterContentObserver(adbSettingObserver)
         }
         adbObserverRegistered = false
+    }
+
+    private fun registerWatchdogAndUnlockReceivers() {
+        if (!watchdogEventReceiverRegistered) {
+            runCatching {
+                ContextCompat.registerReceiver(
+                    this,
+                    watchdogEventReceiver,
+                    IntentFilter(AppConstants.SHIZUKU_ACTION_WATCHDOG_EVENT),
+                    ContextCompat.RECEIVER_EXPORTED
+                )
+                watchdogEventReceiverRegistered = true
+            }
+        }
+        if (!unlockReceiverRegistered) {
+            runCatching {
+                ContextCompat.registerReceiver(
+                    this,
+                    unlockReceiver,
+                    IntentFilter(Intent.ACTION_USER_PRESENT),
+                    ContextCompat.RECEIVER_EXPORTED
+                )
+                unlockReceiverRegistered = true
+            }
+        }
+    }
+
+    private fun unregisterWatchdogAndUnlockReceivers() {
+        if (watchdogEventReceiverRegistered) {
+            runCatching { unregisterReceiver(watchdogEventReceiver) }
+            watchdogEventReceiverRegistered = false
+        }
+        if (unlockReceiverRegistered) {
+            runCatching { unregisterReceiver(unlockReceiver) }
+            unlockReceiverRegistered = false
+        }
     }
 
     private fun refreshStateAndNotification(clearEndpoint: Boolean) {

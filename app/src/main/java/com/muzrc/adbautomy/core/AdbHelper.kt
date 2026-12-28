@@ -124,6 +124,26 @@ object AdbHelper {
         }.getOrDefault(false)
     }
 
+    fun isUsbAdbEnabled(context: Context): Boolean {
+        return runCatching {
+            Settings.Global.getInt(
+                context.contentResolver,
+                Settings.Global.ADB_ENABLED,
+                0
+            ) == 1
+        }.getOrDefault(false)
+    }
+
+    fun isDevOptionsEnabled(context: Context): Boolean {
+        return runCatching {
+            Settings.Global.getInt(
+                context.contentResolver,
+                Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,
+                0
+            ) == 1
+        }.getOrDefault(false)
+    }
+
     fun setAdbWifiEnabled(
         context: Context,
         enabled: Boolean,
@@ -240,6 +260,11 @@ object AdbHelper {
             if (prefs.isPausedNow()) {
                 return ShizukuTriggerResult.SKIPPED_PAUSED
             }
+            if (!isDevOptionsEnabled(context) ||
+                (!isUsbAdbEnabled(context) && !isAdbWifiEnabled(context))
+            ) {
+                return ShizukuTriggerResult.SKIPPED_ADB_OFF
+            }
             if (!bypassCooldown) {
                 val elapsed = System.currentTimeMillis() - prefs.lastShizukuTriggerMs
                 if (elapsed in 0L until AppConstants.SHIZUKU_AUTO_START_COOLDOWN_MS) {
@@ -294,6 +319,77 @@ object AdbHelper {
                 "Gagal menghantar isyarat START ke Shizuku: ${e.message ?: e.javaClass.simpleName}"
             )
             ShizukuTriggerResult.FAILED
+        }
+    }
+
+    fun sendShizukuWatchdogPause(
+        context: Context,
+        prefs: PrefsManager,
+        durationMinutes: Int,
+        reason: String,
+        triggerLabel: String = "Pause"
+    ): Boolean {
+        if (!isShizukuInstalled(context)) return false
+        val token = prefs.shizukuAuthToken.trim()
+        if (token.isBlank()) return false
+
+        val safeMinutes = durationMinutes.coerceIn(1, 180)
+        val cleanReason = reason.trim().ifBlank { "Mod Jeda Bank" }
+        return try {
+            val intent = Intent(AppConstants.SHIZUKU_ACTION_WATCHDOG_PAUSE).apply {
+                setPackage(AppConstants.SHIZUKU_PACKAGE)
+                putExtra(AppConstants.SHIZUKU_EXTRA_AUTH, token)
+                putExtra(AppConstants.SHIZUKU_EXTRA_SOURCE, buildShizukuSourceTag(triggerLabel))
+                putExtra(AppConstants.SHIZUKU_EXTRA_DURATION_MIN, safeMinutes)
+                putExtra(AppConstants.SHIZUKU_EXTRA_REASON, cleanReason)
+            }
+            context.applicationContext.sendBroadcast(intent)
+            prefs.appendLog(
+                LogLevel.DEVGUARD,
+                "Smart Watchdog Shizuku dijeda ${safeMinutes}m ($cleanReason)."
+            )
+            true
+        } catch (e: Exception) {
+            prefs.appendLog(
+                LogLevel.WARN,
+                "Gagal menghantar WATCHDOG_PAUSE ke Shizuku: ${e.message ?: e.javaClass.simpleName}"
+            )
+            false
+        }
+    }
+
+    fun sendShizukuWatchdogResume(
+        context: Context,
+        prefs: PrefsManager,
+        reason: String = "Sambung Semula",
+        autoStart: Boolean = false,
+        triggerLabel: String = "Resume"
+    ): Boolean {
+        if (!isShizukuInstalled(context)) return false
+        val token = prefs.shizukuAuthToken.trim()
+        if (token.isBlank()) return false
+
+        val cleanReason = reason.trim().ifBlank { "Sambung Semula" }
+        return try {
+            val intent = Intent(AppConstants.SHIZUKU_ACTION_WATCHDOG_RESUME).apply {
+                setPackage(AppConstants.SHIZUKU_PACKAGE)
+                putExtra(AppConstants.SHIZUKU_EXTRA_AUTH, token)
+                putExtra(AppConstants.SHIZUKU_EXTRA_SOURCE, buildShizukuSourceTag(triggerLabel))
+                putExtra(AppConstants.SHIZUKU_EXTRA_REASON, cleanReason)
+                putExtra(AppConstants.SHIZUKU_EXTRA_AUTO_START, autoStart)
+            }
+            context.applicationContext.sendBroadcast(intent)
+            prefs.appendLog(
+                LogLevel.DEVGUARD,
+                "Smart Watchdog Shizuku disambung semula ($cleanReason)."
+            )
+            true
+        } catch (e: Exception) {
+            prefs.appendLog(
+                LogLevel.WARN,
+                "Gagal menghantar WATCHDOG_RESUME ke Shizuku: ${e.message ?: e.javaClass.simpleName}"
+            )
+            false
         }
     }
 
